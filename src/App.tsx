@@ -5,6 +5,7 @@ import ProductListItem from './components/ProductListItem'
 import { v4 as uuidv4 } from 'uuid';
 import StatsCard from './components/StatsCard';
 import TextInput from './components/TextInput';
+import Modal from './components/Modal';
 
 
 function App() {
@@ -48,6 +49,12 @@ function App() {
     quantity: ""
   });
 
+  const [showModal, setShowModal] = useState<boolean>(false);
+  const [showEditModal, setShowEditModal] = useState<boolean>(false);
+  const [editProductId, setEditProductId] = useState<string>("");
+  const [search, setSearch] = useState<string>("");
+  const [filter, setFilter] = useState<string>("All");
+
   const handleValueChange = (e: any) => {
     const key = e.target.id
     const value = e.target.value
@@ -72,7 +79,7 @@ function App() {
       setNewProductError((error) => { return { ...error, name: "Product name is required" } })
       error = true;
     }
-    if (products.find((ps) => ps.name == name)) {
+    if (products.find((ps) => ((ps.name == name && (showEditModal ? ps.id!=editProductId: true))))) {
       setNewProductError((error) => { return { ...error, name: "Product with this name already exist" } })
       error = true;
     }
@@ -85,34 +92,26 @@ function App() {
       error = true;
     }
     if (!error) {
-      setProducts((ps) => {
-        const newProducts: typeof products = [...ps, { id: uuidv4(), name: name, price: price, category: category, quantity: quantity }]
-        localStorage.setItem('products', JSON.stringify(newProducts))
-        return newProducts
-      })
-      setNewProduct({ name: "", price: 0, category: "", quantity: 0 })
-      setNewProductError({ name: "", price: "", category: "", quantity: "" })
-    }
-  }
-
-  const handleSearch = (e: any) => {
-    const search = e.target.value.trim().toLowerCase()
-    if (search != "") {
-      setDisplayProducts([...products.filter((p) => p.name.toLowerCase().includes(search) || p.category.toLowerCase().includes(search))])
-    } else {
-      setDisplayProducts([...products])
-    }
-  }
-
-  const handleFilter = (e: any) => {
-    const filter = e.target.value.trim().toLowerCase()
-    console.log("filter");
-    console.log(filter);
-
-    if (filter != "all" && filter != "") {
-      setDisplayProducts([...products.filter((p) => p.category.toLowerCase() == filter)])
-    } else {
-      setDisplayProducts([...products])
+      if (showEditModal) {
+        setProducts(ps => {
+          const newProducts: typeof products =ps.map(product => product.id==editProductId ? {...product, name: name, price: price, category: category, quantity: quantity} : product)
+          localStorage.setItem('products', JSON.stringify(newProducts))
+          return newProducts
+        })
+        setNewProduct({ name: "", price: 0, category: "", quantity: 0 })
+        setNewProductError({ name: "", price: "", category: "", quantity: "" })
+        setShowEditModal(false);
+        setEditProductId("");
+      } else {
+        setProducts((ps) => {
+          const newProducts: typeof products = [...ps, { id: uuidv4(), name: name, price: price, category: category, quantity: quantity }]
+          localStorage.setItem('products', JSON.stringify(newProducts))
+          return newProducts
+        })
+        setNewProduct({ name: "", price: 0, category: "", quantity: 0 })
+        setNewProductError({ name: "", price: "", category: "", quantity: "" })
+        setShowModal(false);
+      }
     }
   }
 
@@ -127,42 +126,166 @@ function App() {
     setDisplayProducts([...products])
   }, [products])
 
+  useEffect(() => {
+    const searchTerm = search.trim().toLowerCase();
+    const filterValue = filter.toLowerCase();
+    if ((filterValue != "all" && filterValue != "") || searchTerm!="") {
+      setDisplayProducts([...products.filter((p) => p.category.toLowerCase() == filterValue || p.name.toLowerCase().includes(searchTerm) || p.category.toLowerCase().includes(searchTerm))])
+    } else {
+      setDisplayProducts([...products])
+    }
+  }, [products, search, filter])
+
+  const handleAddProductClick = () => {
+    setShowModal(true)
+  }
+
+  const handleCloseModal = () => {
+    setShowModal(false);
+    setShowEditModal(false);
+    setEditProductId("");
+    setNewProduct({
+      name: "",
+      price: 0,
+      category: "",
+      quantity: 0
+    })
+    setNewProductError({
+      name: "",
+      price: "",
+      category: "",
+      quantity: ""
+    })
+  }
+
+  const handleDelete = (id:string) => {
+    console.log("id");
+    console.log(id);
+    
+    // setProducts((products)=>products.filter((product)=>product.id!=id))
+    setProducts((products) => {
+        const newProducts: typeof products = products.filter((product)=>product.id!=id)
+        localStorage.setItem('products', JSON.stringify(newProducts))
+        return newProducts
+      })
+  }
+
+  const handleEdit = (id:string) => {
+    setShowEditModal(true);
+    setEditProductId(id);
+    const productToEdit = products.find(product=>product.id==id)
+    if (productToEdit) {
+      setNewProduct({
+        name: productToEdit.name,
+        price: productToEdit.price,
+        category: productToEdit.category,
+        quantity: productToEdit.quantity,
+      })
+    }
+  }
+  
   return (
     <>
       <div className='bg-gray-200 h-max'>
-        <Navbar />
-        {/* <div className="w-full max-w-md mx-auto mt-4">
-          <div className="relative flex items-center">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              className="absolute w-5 h-5 top-2.5 left-2.5 text-slate-600"
-            >
-              <path
-                fillRule="evenodd"
-                d="M10.5 3.75a6.75 6.75 0 1 0 0 13.5 6.75 6.75 0 0 0 0-13.5ZM2.25 10.5a8.25 8.25 0 1 1 14.59 5.28l4.69 4.69a.75.75 0 1 1-1.06 1.06l-4.69-4.69A8.25 8.25 0 0 1 2.25 10.5Z"
-                clipRule="evenodd"
+        <Navbar onAddProductClick={handleAddProductClick} />
+        <Modal 
+          showModal={showModal} 
+          onCloseModal={handleCloseModal} 
+          onSubmit={handleSubmit} 
+          heading='Add New Product'
+          submitButtonText="Add Product"
+          body={
+            <>
+              <TextInput
+                name="name"
+                labelText="Name"
+                value={newProduct.name}
+                type="text"
+                error={newProductError.name}
+                onChange={handleValueChange}
               />
-            </svg>
-            <input
-              className="w-full bg-transparent placeholder:text-slate-400 text-slate-700 text-sm border border-slate-200 rounded-md pl-10 pr-3 py-2 transition duration-300 ease focus:outline-none focus:border-slate-400 hover:border-slate-300 shadow-sm focus:shadow"
-              placeholder="Search Products..."
-              onChange={handleSearch}
-            />
-          </div>
-        </div> */}
+              <TextInput
+                name="price"
+                labelText="Price"
+                value={newProduct.price}
+                type="number"
+                error={newProductError.price}
+                onChange={handleValueChange}
+              />
+              <TextInput
+                name="category"
+                labelText="Category"
+                value={newProduct.category}
+                type="text"
+                error={newProductError.category}
+                onChange={handleValueChange}
+              />
+              <TextInput
+                name="quantity"
+                labelText="Quantity"
+                value={newProduct.quantity}
+                type="text"
+                error={newProductError.quantity}
+                onChange={handleValueChange}
+              />
+            </>
+          }
+        />
+
+        <Modal 
+          showModal={showEditModal} 
+          onCloseModal={handleCloseModal} 
+          onSubmit={handleSubmit}
+          heading='Edit Product Details'
+          submitButtonText="Update Product"
+          body={
+            <>
+              <TextInput
+                name="name"
+                labelText="Name"
+                value={newProduct.name}
+                type="text"
+                error={newProductError.name}
+                onChange={handleValueChange}
+              />
+              <TextInput
+                name="price"
+                labelText="Price"
+                value={newProduct.price}
+                type="number"
+                error={newProductError.price}
+                onChange={handleValueChange}
+              />
+              <TextInput
+                name="category"
+                labelText="Category"
+                value={newProduct.category}
+                type="text"
+                error={newProductError.category}
+                onChange={handleValueChange}
+              />
+              <TextInput
+                name="quantity"
+                labelText="Quantity"
+                value={newProduct.quantity}
+                type="text"
+                error={newProductError.quantity}
+                onChange={handleValueChange}
+              />
+            </>
+          }
+        />
+
         <div className="w-full max-w-md mx-auto mt-4">
           <div className="mt-2">
             <div className="flex items-center rounded-md bg-white/5 pl-3 outline-1 -outline-offset-1 outline-gray-600 has-[input:focus-within]:outline-2 has-[input:focus-within]:-outline-offset-2 ">
-
               <input
                 id="search"
                 type="text"
                 name="search"
                 placeholder="Search Products..."
-                onChange={handleSearch}
-                className="block min-w-0 grow py-1.5 pr-3 pl-1 text-base text-white placeholder:text-gray-500 focus:outline-none sm:text-sm/6"
+                onChange={(e)=>setSearch(e.target.value)}
+                className="block text-black min-w-0 grow py-1.5 pr-3 pl-1 text-base placeholder:text-gray-500 focus:outline-none sm:text-sm/6"
               />
               <div className="grid shrink-0 grid-cols-1 focus-within:relative">
                 <select
@@ -170,7 +293,7 @@ function App() {
                   name="currency"
                   aria-label="Currency"
                   className="col-start-1 row-start-1 w-full appearance-none rounded-md bg-gray-700 py-1.5 pr-7 pl-3 text-base text-gray-400 *:bg-gray-800 placeholder:text-gray-500 focus:outline-2 focus:-outline-offset-2 focus:outline-indigo-500 sm:text-sm/6"
-                  onChange={handleFilter}
+                  onChange={(e)=>setFilter(e.target.value)}
                 >
                   <option>All</option>
                   {
@@ -200,7 +323,7 @@ function App() {
         <div className="grid lg:grid-cols-4 gap-4 md:grid-cols-2 mt-4 mx-8">
           {
             displayProducts.map((product) => {
-              return <ProductListItem name={product.name} price={product.price} quantity={product.quantity} category={product.category} key={product.id} />
+              return <ProductListItem id={product.id} name={product.name} price={product.price} quantity={product.quantity} category={product.category} key={product.id} onDelete={handleDelete} onEdit={handleEdit} />
             })
           }
         </div>
@@ -214,7 +337,7 @@ function App() {
           </div>
         </div>
 
-        <div className="max-w-sm mx-auto py-5">
+        {/* <div className="max-w-sm mx-auto py-5">
           <h1 className='text-4xl font-bold'>Product Details</h1>
           <TextInput
             name="name"
@@ -255,7 +378,7 @@ function App() {
           >
             Add Product
           </button>
-        </div>
+        </div> */}
       </div>
     </>
   )
